@@ -2,8 +2,15 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#064e3b">
+
+    <!-- PWA & Mobile Optimization Meta Tags -->
+    <link rel="manifest" href="{{ asset('manifest.json') }}">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SIPAKAN">
+
     <title>SIPAKAN - BKSDA Sulawesi Tengah</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -123,6 +130,10 @@
                 <span class="rounded-xl p-1.5 text-lg {{ Request::routeIs('jadwal.index') ? 'bg-emerald-100' : '' }}" aria-hidden="true">📋</span>
                 <span class="text-[9px]">Jadwal</span>
             </a>
+            <a href="{{ route('admin.pakan.index') }}" class="flex min-w-0 flex-1 flex-col items-center gap-1 {{ Request::routeIs('admin.pakan.*') ? 'font-bold text-bksda-900' : 'text-slate-400' }}">
+                <span class="rounded-xl p-1.5 text-lg {{ Request::routeIs('admin.pakan.*') ? 'bg-emerald-100' : '' }}" aria-hidden="true">🌾</span>
+                <span class="text-[9px]">Stok</span>
+            </a>
             <a href="{{ route('riwayat') }}" class="flex min-w-0 flex-1 flex-col items-center gap-1 {{ Request::routeIs('riwayat') ? 'font-bold text-bksda-900' : 'text-slate-400' }}">
                 <span class="rounded-xl p-1.5 text-lg {{ Request::routeIs('riwayat') ? 'bg-emerald-100' : '' }}" aria-hidden="true">🕒</span>
                 <span class="text-[9px]">Riwayat</span>
@@ -134,37 +145,5 @@
         </nav>
     @endif
 
-    @if (Request::routeIs('dashboard', 'petugas.dashboard', 'petugas.satwa', 'jadwal.index', 'dwh.index', 'riwayat', 'petugas.riwayat'))
-        <script>
-            (() => {
-                let hasUnsavedChanges = false;
-
-                document.addEventListener('input', (event) => {
-                    if (event.target.closest('form')) {
-                        hasUnsavedChanges = true;
-                    }
-                });
-
-                document.addEventListener('change', (event) => {
-                    if (event.target.closest('form')) {
-                        hasUnsavedChanges = true;
-                    }
-                });
-
-                const refresh = () => {
-                    window.setTimeout(() => {
-                        if (hasUnsavedChanges || window.sipakanPreventAutoRefresh) {
-                            refresh();
-                            return;
-                        }
-
-                        window.location.reload();
-                    }, 5000);
-                };
-
-                refresh();
-            })();
-        </script>
-    @endif
 </body>
 </html>

@@ -85,6 +85,37 @@ class PetugasDashboardTest extends TestCase
             ->assertDontSee($satwaPetugasLain->nama_satwa);
     }
 
+    public function test_dashboard_offers_gallery_upload_for_checkpoint_qr_images(): void
+    {
+        $petugas = $this->createUser('petugas');
+        $satwa = $this->createSatwa();
+        JadwalPakan::create([
+            'satwa_id' => $satwa->id,
+            'user_id' => $petugas->id,
+            'petugas' => $petugas->name,
+            'tanggal_tugas' => now()->toDateString(),
+            'status' => 'Pending',
+        ]);
+
+        $this->actingAs($petugas)
+            ->get(route('petugas.dashboard'))
+            ->assertOk()
+            ->assertSee('Atau Unggah Foto QR dari Galeri')
+            ->assertSee('accept="image/jpeg,image/png,.jpg,.jpeg,.png"', false)
+            ->assertSee('data-checkpoint-upload', false);
+    }
+
+    public function test_dashboard_does_not_render_the_recurring_auto_refresh_script(): void
+    {
+        $petugas = $this->createUser('petugas');
+
+        $this->actingAs($petugas)
+            ->get(route('petugas.dashboard'))
+            ->assertOk()
+            ->assertDontSee('let hasUnsavedChanges = false;', false)
+            ->assertDontSee('}, 5000);', false);
+    }
+
     public function test_petugas_report_saves_photo_and_updates_task_for_dwh(): void
     {
         Storage::fake('public');
@@ -120,6 +151,8 @@ class PetugasDashboardTest extends TestCase
         $this->post(route('petugas.laporan', $jadwal->id), [
             'catatan_petugas' => 'Pakan sudah diberikan dengan baik.',
             'bukti_foto' => UploadedFile::fake()->image('bukti.jpg'),
+            'latitude' => '-0.8987654',
+            'longitude' => '119.8701234',
         ])
             ->assertRedirect(route('petugas.dashboard'))
             ->assertSessionHas('success');
@@ -127,6 +160,8 @@ class PetugasDashboardTest extends TestCase
         $jadwal->refresh();
         $this->assertSame('Selesai', $jadwal->status);
         $this->assertSame('Pakan sudah diberikan dengan baik.', $jadwal->catatan_petugas);
+        $this->assertSame('-0.8987654', (string) $jadwal->latitude);
+        $this->assertSame('119.8701234', (string) $jadwal->longitude);
         $this->assertStringStartsWith('bukti_pakan/', $jadwal->bukti_foto);
         Storage::disk('public')->assertExists($jadwal->bukti_foto);
 
@@ -139,7 +174,11 @@ class PetugasDashboardTest extends TestCase
             ->assertSee('50%')
             ->assertSee('Kandang Uji')
             ->assertSee('1 / 2 tugas selesai')
-            ->assertSee('50% kepatuhan kandang');
+            ->assertSee('50% kepatuhan kandang')
+            ->assertSee('monthly-activity-chart', false)
+            ->assertSee('gps-status-chart', false)
+            ->assertSee('satwa-task-chart', false)
+            ->assertSee('chart.umd.min.js');
         $dwhResponse
             ->assertViewHas('jadwalPending', 1)
             ->assertViewHas('activePetugas', 2)
@@ -154,6 +193,24 @@ class PetugasDashboardTest extends TestCase
                 return $weeklyTrend->count() === 8
                     && $weeklyTrend->sum('total_tasks') === 2
                     && $weeklyTrend->sum('completed_tasks') === 1;
+            })
+            ->assertViewHas('monthlyTrend', function ($monthlyTrend) {
+                $currentMonth = $monthlyTrend->last();
+
+                return $monthlyTrend->count() === 12
+                    && $currentMonth?->completed_tasks === 1
+                    && $currentMonth?->pending_tasks === 1;
+            })
+            ->assertViewHas('gpsStatusCounts', function ($gpsStatusCounts) {
+                return $gpsStatusCounts === [
+                    'completed_with_gps' => 1,
+                    'completed_without_gps' => 0,
+                    'pending' => 1,
+                ];
+            })
+            ->assertViewHas('rekapSatwa', function ($rekapSatwa) {
+                return $rekapSatwa->count() === 2
+                    && $rekapSatwa->sum('total_tugas') === 2;
             });
 
         $this->get(route('riwayat'))
@@ -162,6 +219,38 @@ class PetugasDashboardTest extends TestCase
             ->assertSee('Petugas A')
             ->assertSee(asset('storage/' . $jadwal->bukti_foto))
             ->assertDontSee('Petugas B');
+
+        $this->get(route('jadwal.index'))
+            ->assertOk()
+            ->assertSee('Koordinat GPS: -0.898765, 119.870123')
+            ->assertSee('https://maps.google.com/?q=-0.8987654,119.8701234', false);
+    }
+
+    public function test_report_rejects_coordinates_outside_valid_ranges(): void
+    {
+        Storage::fake('public');
+
+        $petugas = $this->createUser('petugas');
+        $this->actingAs($petugas);
+        $satwa = $this->createSatwa();
+        $jadwal = JadwalPakan::create([
+            'satwa_id' => $satwa->id,
+            'user_id' => $petugas->id,
+            'petugas' => $petugas->name,
+            'tanggal_tugas' => now()->toDateString(),
+            'status' => 'Pending',
+        ]);
+        $this->scanCheckpoint($jadwal, $satwa);
+
+        $this->post(route('petugas.laporan', $jadwal), [
+            'catatan_petugas' => 'Pakan sudah diberikan.',
+            'bukti_foto' => UploadedFile::fake()->image('bukti.jpg'),
+            'latitude' => '91',
+            'longitude' => '181',
+        ])->assertSessionHasErrors(['latitude', 'longitude']);
+
+        $this->assertSame('Pending', $jadwal->fresh()->status);
+        Storage::disk('public')->assertDirectoryEmpty('bukti_pakan');
     }
 
     public function test_report_rejects_non_pending_or_non_today_tasks(): void
@@ -801,6 +890,8 @@ class PetugasDashboardTest extends TestCase
             ->assertViewHas('persentaseSelesai', 50)
             ->assertSee('BKSDA Sulteng')
             ->assertSee('Cetak Laporan Bulanan')
+            ->assertSee('Unduh Laporan PDF')
+            ->assertSee(route('admin.reports.pdf'), false)
             ->assertSee('Sudah Diberi Makan')
             ->assertSee('Belum Diberi Makan')
             ->assertSee(asset('storage/bukti_pakan/laporan-bulanan.jpg'))

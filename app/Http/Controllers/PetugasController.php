@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\JadwalPakan;
+use App\Models\Pakan;
+use App\Models\PakanLog;
 use App\Models\Satwa;
 use App\Services\SatwaCheckpointQr;
 use Illuminate\Http\JsonResponse;
@@ -11,6 +13,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -21,7 +24,7 @@ class PetugasController extends Controller
     public function dashboard(Request $request)
     {
         $today = now()->toDateString();
-        $jadwalTugas = JadwalPakan::with(['satwa', 'user'])
+        $jadwalTugas = JadwalPakan::with(['satwa', 'user', 'pakan'])
             ->where('user_id', $request->user()->id)
             ->where(function ($query) use ($today) {
                 $query->whereDate('tanggal_tugas', $today)
@@ -45,6 +48,7 @@ class PetugasController extends Controller
             ->orderBy('id')
             ->get();
         $totalSatwa = Satwa::where('is_active', true)->count();
+        $pakans = Pakan::query()->orderBy('nama_pakan')->get();
         $checkpointSessionKey = self::CHECKPOINT_SESSION_KEY . '_' . $request->user()->id;
         $pendingTaskIds = $jadwalTugas
             ->where('status', 'Pending')
@@ -66,7 +70,8 @@ class PetugasController extends Controller
             'tugasSelesai',
             'totalSatwa',
             'checkpointScans',
-            'pendingTasksToday'
+            'pendingTasksToday',
+            'pakans'
         ));
     }
 
@@ -179,9 +184,19 @@ class PetugasController extends Controller
 
     public function updateLaporan(Request $request, $id)
     {
+        $hasPakans = Pakan::exists();
         $validated = $request->validate([
             'catatan_petugas' => 'required|string|max:2000',
             'bukti_foto' => 'required|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
+            'pakan_id' => [$hasPakans ? 'required' : 'nullable', 'integer', 'exists:pakans,id'],
+            'jumlah_pakan' => [
+                $hasPakans ? 'required' : 'nullable',
+                'numeric',
+                'min:0.01',
+                'decimal:0,2',
+            ],
         ]);
 
         $userId = $request->user()->id;
@@ -199,19 +214,58 @@ class PetugasController extends Controller
         }
 
         try {
-            $oldPhotoPath = DB::transaction(function () use ($id, $validated, $photoPath, $userId) {
+            $oldPhotoPath = DB::transaction(function () use ($id, $validated, $photoPath, $userId, $request) {
                 $jadwal = JadwalPakan::query()
+                    ->with('satwa')
                     ->where('user_id', $userId)
                     ->where('status', 'Pending')
                     ->lockForUpdate()
                     ->findOrFail($id);
 
                 $oldPhotoPath = $jadwal->bukti_foto;
+                $pakan = null;
+
+                if (! empty($validated['pakan_id'])) {
+                    $pakan = Pakan::query()->lockForUpdate()->findOrFail($validated['pakan_id']);
+                    $stokDalamSatuanTerkecil = (int) round((float) $pakan->jumlah_stok * 100);
+                    $jumlahDalamSatuanTerkecil = (int) round((float) $validated['jumlah_pakan'] * 100);
+
+                    if ($jumlahDalamSatuanTerkecil > $stokDalamSatuanTerkecil) {
+                        throw ValidationException::withMessages([
+                            'jumlah_pakan' => "Stok {$pakan->nama_pakan} tidak mencukupi. Sisa stok {$pakan->jumlah_stok} {$pakan->satuan}.",
+                        ]);
+                    }
+
+                    $pakan->jumlah_stok = number_format(
+                        ($stokDalamSatuanTerkecil - $jumlahDalamSatuanTerkecil) / 100,
+                        2,
+                        '.',
+                        ''
+                    );
+                    $pakan->save();
+
+                    PakanLog::create([
+                        'pakan_id' => $pakan->id,
+                        'user_id' => $userId,
+                        'jadwal_pakan_id' => $jadwal->id,
+                        'nama_pakan' => $pakan->nama_pakan,
+                        'satuan' => $pakan->satuan,
+                        'jumlah_berkurang' => $validated['jumlah_pakan'],
+                        'sisa_stok_setelah' => $pakan->jumlah_stok,
+                        'nama_petugas' => $request->user()->name,
+                        'nama_satwa' => $jadwal->satwa?->nama_satwa,
+                        'nama_kandang' => $jadwal->satwa?->kandang,
+                    ]);
+                }
 
                 $jadwal->update([
                     'status' => 'Selesai',
                     'catatan_petugas' => $validated['catatan_petugas'],
                     'bukti_foto' => $photoPath,
+                    'latitude' => $validated['latitude'] ?? null,
+                    'longitude' => $validated['longitude'] ?? null,
+                    'pakan_id' => $pakan?->id,
+                    'jumlah_pakan' => $pakan ? $validated['jumlah_pakan'] : null,
                 ]);
 
                 return $oldPhotoPath;

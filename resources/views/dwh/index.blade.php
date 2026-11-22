@@ -89,11 +89,43 @@
                         </span>
                     </div>
                     <div class="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Penyelesaian minggu {{ $trend->label }}" aria-valuenow="{{ $trend->completion_rate }}" aria-valuemin="0" aria-valuemax="100">
-                        <div class="h-full rounded-full bg-sky-500 transition-all" style="width: {{ $trend->completion_rate }}%"></div>
+                    <div class="h-full rounded-full bg-sky-500 transition-all" style="width: {{ $trend->completion_rate }}%"></div>
                     </div>
                 </div>
             @endforeach
         </div>
+    </section>
+
+    <section aria-label="Grafik analitik pemberian pakan" class="grid gap-4 lg:grid-cols-2">
+        <article class="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Aktivitas pakan per bulan</h2>
+                <p class="mt-1 text-[10px] text-slate-500">Tugas selesai dan menunggu selama 12 bulan terakhir.</p>
+            </div>
+            <div class="relative h-72">
+                <canvas id="monthly-activity-chart" role="img" aria-label="Grafik batang aktivitas pakan per bulan"></canvas>
+            </div>
+        </article>
+
+        <article class="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Status tugas &amp; verifikasi GPS</h2>
+                <p class="mt-1 text-[10px] text-slate-500">GPS direkam saat laporan selesai dikirim; tugas selesai tanpa koordinat ditampilkan terpisah.</p>
+            </div>
+            <div class="relative mx-auto h-72 max-w-sm">
+                <canvas id="gps-status-chart" role="img" aria-label="Grafik donat status tugas dan verifikasi GPS"></canvas>
+            </div>
+        </article>
+
+        <article class="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-2">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Distribusi tugas per satwa dan kandang</h2>
+                <p class="mt-1 text-[10px] text-slate-500">Sepuluh satwa dengan jumlah tugas terbanyak.</p>
+            </div>
+            <div class="relative h-80">
+                <canvas id="satwa-task-chart" role="img" aria-label="Grafik tugas per satwa dan kandang"></canvas>
+            </div>
+        </article>
     </section>
 
     <!-- Simulated IoT readings; no sensor telemetry source is configured yet. -->
@@ -147,4 +179,86 @@
     </div>
 
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+    const monthlyLabels = {{ \Illuminate\Support\Js::from($monthlyLabels) }};
+    const monthlyCompletedTasks = {{ \Illuminate\Support\Js::from($monthlyCompletedTasks) }};
+    const monthlyPendingTasks = {{ \Illuminate\Support\Js::from($monthlyPendingTasks) }};
+    const gpsStatusLabels = {{ \Illuminate\Support\Js::from($gpsStatusLabels) }};
+    const gpsStatusValues = {{ \Illuminate\Support\Js::from($gpsStatusValues) }};
+    const satwaLabels = {{ \Illuminate\Support\Js::from($satwaLabels) }};
+    const satwaTaskTotals = {{ \Illuminate\Support\Js::from($satwaTaskTotals) }};
+
+    new Chart(document.getElementById('monthly-activity-chart'), {
+        type: 'bar',
+        data: {
+            labels: monthlyLabels,
+            datasets: [
+                {
+                    label: 'Selesai',
+                    data: monthlyCompletedTasks,
+                    backgroundColor: '#059669',
+                    borderRadius: 5,
+                },
+                {
+                    label: 'Menunggu',
+                    data: monthlyPendingTasks,
+                    backgroundColor: '#f59e0b',
+                    borderRadius: 5,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e2e8f0' } },
+            },
+            plugins: { legend: { position: 'bottom' } },
+        },
+    });
+
+    new Chart(document.getElementById('gps-status-chart'), {
+        type: 'doughnut',
+        data: {
+            labels: gpsStatusLabels,
+            datasets: [{
+                data: gpsStatusValues,
+                backgroundColor: ['#059669', '#38bdf8', '#f59e0b'],
+                borderColor: '#ffffff',
+                borderWidth: 3,
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+        },
+    });
+
+    new Chart(document.getElementById('satwa-task-chart'), {
+        type: 'bar',
+        data: {
+            labels: satwaLabels,
+            datasets: [{
+                label: 'Total tugas',
+                data: satwaTaskTotals,
+                backgroundColor: '#047857',
+                borderRadius: 5,
+            }],
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e2e8f0' } },
+                y: { grid: { display: false } },
+            },
+            plugins: { legend: { display: false } },
+        },
+    });
+</script>
 @endsection

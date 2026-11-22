@@ -128,7 +128,7 @@ class SatwaController extends Controller
         $awalBulan = Carbon::createFromFormat('!Y-m', $filterBulan)->startOfMonth();
         $akhirBulan = $awalBulan->copy()->endOfMonth();
 
-        $jadwal = JadwalPakan::with(['satwa', 'user'])
+        $jadwal = JadwalPakan::with(['satwa', 'user', 'pakan'])
             ->whereBetween('tanggal_tugas', [$awalBulan->toDateString(), $akhirBulan->toDateString()])
             ->orderByDesc('tanggal_tugas')
             ->orderByDesc('id')
@@ -315,6 +315,91 @@ class SatwaController extends Controller
             ]);
         }
 
+        $monthlyStart = $today->copy()->startOfMonth()->subMonths(11);
+        $monthlyEnd = $today->copy()->endOfMonth();
+        $monthKeyExpression = DB::connection()->getDriverName() === 'sqlite'
+            ? "strftime('%Y-%m', tanggal_tugas)"
+            : "DATE_FORMAT(tanggal_tugas, '%Y-%m')";
+        $monthlyRows = DB::table('jadwal_pakan')
+            ->selectRaw("$monthKeyExpression as task_month")
+            ->selectRaw('COUNT(*) as total_tasks')
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as completed_tasks',
+                ['Selesai']
+            )
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending_tasks',
+                ['Pending']
+            )
+            ->whereBetween('tanggal_tugas', [$monthlyStart->toDateString(), $monthlyEnd->toDateString()])
+            ->groupBy('task_month')
+            ->orderBy('task_month')
+            ->get()
+            ->keyBy(fn ($row) => (string) $row->task_month);
+
+        $monthlyTrend = collect();
+        for ($month = 0; $month < 12; $month++) {
+            $monthDate = $monthlyStart->copy()->addMonths($month);
+            $metrics = $monthlyRows->get($monthDate->format('Y-m'));
+
+            $monthlyTrend->push((object) [
+                'label' => $monthDate->locale('id')->translatedFormat('M Y'),
+                'total_tasks' => (int) ($metrics->total_tasks ?? 0),
+                'completed_tasks' => (int) ($metrics->completed_tasks ?? 0),
+                'pending_tasks' => (int) ($metrics->pending_tasks ?? 0),
+            ]);
+        }
+
+        $gpsMetrics = DB::table('jadwal_pakan')
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? AND latitude IS NOT NULL AND longitude IS NOT NULL THEN 1 ELSE 0 END) as completed_with_gps',
+                ['Selesai']
+            )
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? AND (latitude IS NULL OR longitude IS NULL) THEN 1 ELSE 0 END) as completed_without_gps',
+                ['Selesai']
+            )
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending_tasks',
+                ['Pending']
+            )
+            ->first();
+
+        $gpsStatusCounts = [
+            'completed_with_gps' => (int) ($gpsMetrics->completed_with_gps ?? 0),
+            'completed_without_gps' => (int) ($gpsMetrics->completed_without_gps ?? 0),
+            'pending' => (int) ($gpsMetrics->pending_tasks ?? 0),
+        ];
+        $gpsStatusLabels = [
+            'Selesai (GPS terekam)',
+            'Selesai (GPS tidak tersedia)',
+            'Belum selesai',
+        ];
+        $gpsStatusValues = array_values($gpsStatusCounts);
+
+        $rekapSatwa = DB::table('jadwal_pakan')
+            ->join('satwa', 'satwa.id', '=', 'jadwal_pakan.satwa_id')
+            ->select(
+                'satwa.id',
+                'satwa.nama_satwa',
+                'satwa.kandang',
+                DB::raw('COUNT(jadwal_pakan.id) as total_tugas'),
+                DB::raw("SUM(CASE WHEN jadwal_pakan.status = 'Selesai' THEN 1 ELSE 0 END) as tugas_selesai")
+            )
+            ->groupBy('satwa.id', 'satwa.nama_satwa', 'satwa.kandang')
+            ->orderByDesc('total_tugas')
+            ->orderBy('satwa.nama_satwa')
+            ->limit(10)
+            ->get();
+
+        $monthlyLabels = $monthlyTrend->pluck('label')->all();
+        $monthlyCompletedTasks = $monthlyTrend->pluck('completed_tasks')->all();
+        $monthlyPendingTasks = $monthlyTrend->pluck('pending_tasks')->all();
+        $satwaLabels = $rekapSatwa
+            ->map(fn ($row) => $row->nama_satwa . ' - ' . ($row->kandang ?: 'Kandang -'))
+            ->all();
+        $satwaTaskTotals = $rekapSatwa->pluck('total_tugas')->map(fn ($total) => (int) $total)->all();
+
         $rekapKandang = DB::table('jadwal_pakan')
             ->join('satwa', 'satwa.id', '=', 'jadwal_pakan.satwa_id')
             ->select(
@@ -335,6 +420,16 @@ class SatwaController extends Controller
             'activePetugas',
             'dailyTrend',
             'weeklyTrend',
+            'monthlyTrend',
+            'monthlyLabels',
+            'monthlyCompletedTasks',
+            'monthlyPendingTasks',
+            'gpsStatusCounts',
+            'gpsStatusLabels',
+            'gpsStatusValues',
+            'rekapSatwa',
+            'satwaLabels',
+            'satwaTaskTotals',
             'rekapKandang'
         ));
     }

@@ -125,6 +125,19 @@
                 </button>
             </div>
         </form>
+        <form action="{{ route('admin.reports.pdf') }}" method="GET" class="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end sm:justify-between">
+            <input type="hidden" name="filter_bulan" value="{{ $filterBulan }}">
+            <div class="min-w-0 flex-1">
+                <label for="pdf-report-status" class="mb-1.5 block text-xs font-semibold text-slate-700">Data yang dimasukkan ke laporan PDF</label>
+                <select id="pdf-report-status" name="status" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-4 focus:ring-emerald-600/10 sm:max-w-xs">
+                    <option value="all">Semua status</option>
+                    <option value="completed">Hanya laporan selesai</option>
+                </select>
+            </div>
+            <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-900 focus:outline-none focus:ring-4 focus:ring-emerald-600/20 sm:w-auto">
+                Unduh Laporan PDF
+            </button>
+        </form>
     </section>
 
     <!-- Panel Kontrol Admin (Randomizer Engine) -->
@@ -199,7 +212,17 @@
                         <div class="flex flex-col gap-3 border-t border-slate-100 pt-3 min-[390px]:flex-row min-[390px]:items-start">
                             <div class="min-w-0 flex-1 space-y-2 text-xs text-slate-600">
                                 <p class="whitespace-pre-line"><span class="font-semibold">Catatan:</span> {{ $item->catatan_petugas ?: 'Tidak ada catatan.' }}</p>
+                                @if($item->pakan_id && $item->jumlah_pakan !== null)
+                                    <p><span class="font-semibold">Pakan digunakan:</span> {{ $item->pakan?->nama_pakan ?? 'Pakan dihapus' }} · {{ $item->jumlah_pakan }} {{ $item->pakan?->satuan }}</p>
+                                @endif
                                 <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">✓ Selesai Dilaporkan</span>
+                                @if($item->latitude !== null && $item->longitude !== null)
+                                    <a href="https://maps.google.com/?q={{ $item->latitude }},{{ $item->longitude }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-sky-800 hover:bg-sky-100">
+                                        Koordinat GPS: {{ number_format((float) $item->latitude, 6, '.', '') }}, {{ number_format((float) $item->longitude, 6, '.', '') }}
+                                    </a>
+                                @else
+                                    <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">Koordinat GPS tidak tersedia</span>
+                                @endif
                             </div>
                             @if($item->bukti_foto)
                                 <a href="{{ asset('storage/' . $item->bukti_foto) }}" target="_blank" rel="noopener noreferrer" class="group inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 text-xs font-semibold text-emerald-800 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-600/30">

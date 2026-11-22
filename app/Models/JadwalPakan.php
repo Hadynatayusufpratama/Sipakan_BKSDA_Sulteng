@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JadwalPakan extends Model
 {
@@ -17,7 +18,18 @@ class JadwalPakan extends Model
         'status',
         'catatan_petugas',
         'bukti_foto',
+        'latitude',
+        'longitude',
+        'pakan_id',
+        'jumlah_pakan',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'jumlah_pakan' => 'decimal:2',
+        ];
+    }
 
     public function satwa(): BelongsTo
     {
@@ -27,5 +39,15 @@ class JadwalPakan extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function pakan(): BelongsTo
+    {
+        return $this->belongsTo(Pakan::class);
+    }
+
+    public function pakanLogs(): HasMany
+    {
+        return $this->hasMany(PakanLog::class);
     }
 }
