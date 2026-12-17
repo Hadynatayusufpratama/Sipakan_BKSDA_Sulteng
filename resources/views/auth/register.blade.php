@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#064e3b">
     <title>Daftar Petugas - SIPAKAN BKSDA Sulteng</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-green-950 font-sans text-slate-900 antialiased selection:bg-emerald-200 selection:text-emerald-950">
     <main class="relative isolate flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 sm:px-6">

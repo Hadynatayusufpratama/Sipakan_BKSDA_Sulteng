@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Satwa extends Model
 {
@@ -10,10 +11,10 @@ class Satwa extends Model
 
     protected $fillable = [
         'nama_satwa',
+        'asal_usul_satwa',
         'kategori',
         'jumlah_ekor',
-        'kandang',
-        'status',
+        'berat_kg',
         'catatan',
         'is_active',
     ];
@@ -22,6 +23,22 @@ class Satwa extends Model
     {
         return [
             'is_active' => 'boolean',
+            'berat_kg' => 'decimal:2',
         ];
+    }
+
+    public function porsiStandar(): HasMany
+    {
+        return $this->hasMany(PorsiStandar::class);
+    }
+
+    public function kematian(): HasMany
+    {
+        return $this->hasMany(SatwaKematian::class);
+    }
+
+    public function jadwalPakan(): HasMany
+    {
+        return $this->hasMany(JadwalPakan::class, 'satwa_id');
     }
 }

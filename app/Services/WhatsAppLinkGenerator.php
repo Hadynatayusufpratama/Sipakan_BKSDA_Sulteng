@@ -41,10 +41,9 @@ class WhatsAppLinkGenerator
         }
 
         $message = sprintf(
-            'Halo %s, Anda mendapat tugas memberi makan satwa %s di %s pada tanggal %s. Mohon segera lakukan scan QR kandang. Terima kasih.',
+            'Halo %s, Anda mendapat tugas memberi makan satwa %s pada tanggal %s. Mohon lakukan scan QR Satwa untuk membuka formulir laporan. Terima kasih.',
             $user->name,
             $satwa->nama_satwa,
-            $satwa->kandang,
             $jadwal->tanggal_tugas
         );
 

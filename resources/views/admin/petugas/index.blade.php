@@ -18,22 +18,22 @@
 
     <header class="rounded-2xl bg-gradient-to-br from-emerald-900 to-emerald-950 p-5 text-white shadow-md">
         <p class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Administrasi akun</p>
-        <h2 class="mt-1 text-lg font-bold">Kelola Petugas</h2>
+        <h1 class="mt-1 text-xl font-extrabold tracking-tight">Kelola Petugas</h1>
         <p class="mt-1 text-xs leading-5 text-emerald-100/75">Setujui pendaftaran atau nonaktifkan akun. Akun nonaktif tidak menerima jadwal acak.</p>
     </header>
 
-    <section class="grid grid-cols-2 gap-3" aria-label="Ringkasan akun petugas">
+    <section class="space-y-3" aria-label="Ringkasan akun petugas">
         <div class="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
             <p class="text-[10px] font-semibold text-slate-500">Aktif</p>
-            <p class="mt-1 text-2xl font-bold text-emerald-800">{{ $activeCount }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums text-emerald-800">{{ $activeCount }}</p>
         </div>
         <div class="rounded-2xl border border-amber-100 bg-amber-50 p-4 shadow-sm">
             <p class="text-[10px] font-semibold text-amber-800">Menunggu</p>
-            <p class="mt-1 text-2xl font-bold text-amber-900">{{ $pendingCount }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums text-amber-900">{{ $pendingCount }}</p>
         </div>
-        <div class="col-span-2 rounded-2xl border border-slate-100 bg-slate-50 p-4 shadow-sm">
+        <div class="rounded-2xl border border-slate-100 bg-slate-50 p-4 shadow-sm">
             <p class="text-[10px] font-semibold text-slate-500">Nonaktif</p>
-            <p class="mt-1 text-2xl font-bold text-slate-700">{{ $inactiveCount }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums text-slate-700">{{ $inactiveCount }}</p>
         </div>
     </section>
 
@@ -57,9 +57,9 @@
                     </div>
                     <div class="mt-3 rounded-xl bg-slate-50 px-3 py-2">
                         <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tanggal daftar</p>
-                        <p class="mt-1 text-xs font-semibold text-slate-700">{{ $user->created_at->format('d/m/Y') }}</p>
+                        <p class="mt-1 text-xs font-semibold tabular-nums text-slate-700">{{ $user->created_at->format('d/m/Y') }}</p>
                     </div>
-                    <form action="{{ route('admin.petugas.phone', $user) }}" method="POST" class="mt-3 space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <form action="{{ route('admin.petugas.phone', $user) }}" method="POST" class="mt-3 space-y-2 rounded-xl border border-slate-200/80 bg-slate-50 p-3">
                         @csrf
                         @method('PATCH')
                         <input type="hidden" name="phone_user_id" value="{{ $user->id }}">
@@ -87,6 +87,15 @@
                             {{ $user->is_active ? 'Nonaktifkan' : ($user->approved_at ? 'Aktifkan kembali' : 'Verifikasi / Aktifkan') }}
                         </button>
                     </form>
+                    @if(! $user->is_active && $user->approved_at && ! $user->is(auth()->user()))
+                        <form action="{{ route('admin.petugas.destroy', $user) }}" method="POST" class="mt-2" onsubmit="return confirm('Hapus akun Petugas nonaktif ini? Tindakan ini tidak dapat dibatalkan. Riwayat jadwal dan log pakan akan tetap disimpan.');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="w-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-800 transition hover:border-rose-300 hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-500/30">
+                                Hapus Akun Petugas
+                            </button>
+                        </form>
+                    @endif
                 </article>
             @empty
                 <div class="rounded-2xl border border-slate-100 bg-white px-4 py-10 text-center text-xs font-medium text-slate-400 shadow-sm">

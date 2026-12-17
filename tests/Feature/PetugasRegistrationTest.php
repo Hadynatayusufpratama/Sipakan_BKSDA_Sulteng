@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\JadwalPakan;
+use App\Models\PakanLog;
+use App\Models\Satwa;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -92,6 +95,108 @@ class PetugasRegistrationTest extends TestCase
         $this->actingAs($this->createUser('petugas'))
             ->get(route('admin.petugas.index'))
             ->assertForbidden();
+    }
+
+    public function test_admin_can_delete_inactive_petugas_without_removing_historical_schedule_or_stock_logs(): void
+    {
+        $admin = $this->createUser('admin');
+        $petugas = $this->createUser('petugas');
+        $petugas->forceFill([
+            'is_active' => false,
+            'approved_at' => now()->subDay(),
+        ])->save();
+        $satwa = Satwa::create([
+            'nama_satwa' => 'Satwa Riwayat',
+            'kategori' => 'Mamalia',
+            'jumlah_ekor' => 1,
+        ]);
+        $jadwal = JadwalPakan::create([
+            'satwa_id' => $satwa->id,
+            'user_id' => $petugas->id,
+            'petugas' => $petugas->name,
+            'tanggal_tugas' => now()->subDay()->toDateString(),
+            'status' => 'Selesai',
+            'catatan_petugas' => 'Laporan historis tetap dipertahankan.',
+        ]);
+        $log = PakanLog::create([
+            'user_id' => $petugas->id,
+            'jadwal_pakan_id' => $jadwal->id,
+            'nama_pakan' => 'Pakan Historis',
+            'satuan' => 'kg',
+            'jumlah_berkurang' => 2,
+            'sisa_stok_setelah' => 8,
+            'nama_petugas' => $petugas->name,
+            'nama_satwa' => $satwa->nama_satwa,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.petugas.index'))
+            ->assertOk()
+            ->assertSee('Aktifkan kembali')
+            ->assertSee('Hapus Akun Petugas')
+            ->assertSee('Tindakan ini tidak dapat dibatalkan.');
+
+        $this->delete(route('admin.petugas.destroy', $petugas))
+            ->assertRedirect(route('admin.petugas.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('users', ['id' => $petugas->id]);
+        $this->assertDatabaseHas('jadwal_pakan', [
+            'id' => $jadwal->id,
+            'user_id' => null,
+            'petugas' => $petugas->name,
+            'catatan_petugas' => 'Laporan historis tetap dipertahankan.',
+        ]);
+        $this->assertDatabaseHas('pakan_logs', [
+            'id' => $log->id,
+            'user_id' => null,
+            'jadwal_pakan_id' => $jadwal->id,
+            'nama_petugas' => $petugas->name,
+        ]);
+    }
+
+    public function test_account_deletion_rejects_active_pending_admin_self_and_unauthorized_targets(): void
+    {
+        $admin = $this->createUser('admin');
+        $activePetugas = $this->createUser('petugas');
+        $inactivePetugas = $this->createUser('petugas');
+        $inactivePetugas->forceFill([
+            'is_active' => false,
+            'approved_at' => now()->subDay(),
+        ])->save();
+        $pendingPetugas = $this->createUser('petugas');
+        $pendingPetugas->forceFill([
+            'is_active' => false,
+            'approved_at' => null,
+        ])->save();
+        $otherAdmin = $this->createUser('admin');
+
+        $this->actingAs($admin)
+            ->get(route('admin.petugas.index'))
+            ->assertOk()
+            ->assertDontSee('action="' . route('admin.petugas.destroy', $activePetugas) . '" method="POST"', false)
+            ->assertDontSee('action="' . route('admin.petugas.destroy', $pendingPetugas) . '" method="POST"', false)
+            ->assertSee('action="' . route('admin.petugas.destroy', $inactivePetugas) . '" method="POST"', false);
+
+        $this->delete(route('admin.petugas.destroy', $activePetugas))
+            ->assertRedirect(route('admin.petugas.index'))
+            ->assertSessionHasErrors('delete');
+        $this->delete(route('admin.petugas.destroy', $pendingPetugas))
+            ->assertRedirect(route('admin.petugas.index'))
+            ->assertSessionHasErrors('delete');
+        $this->delete(route('admin.petugas.destroy', $admin))
+            ->assertForbidden();
+        $this->delete(route('admin.petugas.destroy', $otherAdmin))
+            ->assertNotFound();
+
+        $this->actingAs($this->createUser('petugas'))
+            ->delete(route('admin.petugas.destroy', $inactivePetugas))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('users', ['id' => $activePetugas->id]);
+        $this->assertDatabaseHas('users', ['id' => $inactivePetugas->id]);
+        $this->assertDatabaseHas('users', ['id' => $pendingPetugas->id]);
+        $this->assertDatabaseHas('users', ['id' => $otherAdmin->id]);
     }
 
     public function test_admin_can_save_and_normalize_a_petugas_whatsapp_number(): void

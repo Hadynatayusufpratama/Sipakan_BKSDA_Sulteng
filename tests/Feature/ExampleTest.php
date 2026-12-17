@@ -19,8 +19,9 @@ class ExampleTest extends TestCase
         $admin->forceFill(['role' => 'admin'])->save();
         $this->actingAs($admin);
 
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->get('/')
+            ->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))
+            ->assertOk();
     }
 }

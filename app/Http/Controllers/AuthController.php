@@ -85,6 +85,8 @@ class AuthController extends Controller
                 ->onlyInput('email');
         }
 
+        $request->session()->forget('url.intended');
+
         return redirect()->route($this->dashboardRoute($user));
     }
 
@@ -99,6 +101,10 @@ class AuthController extends Controller
 
     private function dashboardRoute(User $user): string
     {
-        return $user->role === 'admin' ? 'dashboard' : 'petugas.dashboard';
+        return match ($user->role) {
+            'admin' => 'dashboard',
+            'petugas' => 'petugas.dashboard',
+            default => abort(403),
+        };
     }
 }

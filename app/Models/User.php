@@ -57,4 +57,19 @@ class User extends Authenticatable
     {
         return $this->hasMany(JadwalPakan::class);
     }
+
+    public function pakanLogs(): HasMany
+    {
+        return $this->hasMany(PakanLog::class);
+    }
+
+    public function izinPetugas(): HasMany
+    {
+        return $this->hasMany(IzinPetugas::class);
+    }
+
+    public function kematianSatwa(): HasMany
+    {
+        return $this->hasMany(SatwaKematian::class);
+    }
 }

@@ -100,8 +100,6 @@ class AdminReportExportTest extends TestCase
             'nama_satwa' => 'Satwa Laporan',
             'kategori' => 'Mamalia',
             'jumlah_ekor' => 1,
-            'kandang' => 'Kandang Utama',
-            'status' => 'Dalam pemantauan',
         ]);
 
         return JadwalPakan::create([

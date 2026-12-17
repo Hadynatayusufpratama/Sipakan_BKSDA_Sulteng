@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\SatwaCheckpointQr;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -31,10 +32,10 @@ class FeedStockTest extends TestCase
 
         $this->actingAs($petugas);
         $this->scanCheckpoint($jadwal, $satwa);
-        $this->get(route('petugas.dashboard'))
+        $this->get(route('petugas.dashboard', ['tab' => 'tugas']))
             ->assertOk()
             ->assertSee('Stok tersedia')
-            ->assertSee('3.00 kg')
+        ->assertSee('3 kg')
             ->assertSee('Stok menipis · perlu pengadaan')
             ->assertSee('Jumlah pakan digunakan');
     }
@@ -57,10 +58,10 @@ class FeedStockTest extends TestCase
         $this->scanCheckpoint($jadwal, $satwa);
         $this->post(route('petugas.laporan', $jadwal), [
             'catatan_petugas' => 'Kondisi baik.',
-            'bukti_foto' => UploadedFile::fake()->image('bukti.jpg'),
+            'bukti_fotos' => [UploadedFile::fake()->image('bukti.jpg')],
             'pakan_id' => $pakan->id,
             'jumlah_pakan' => '3.25',
-        ])->assertRedirect(route('petugas.dashboard'));
+        ])->assertRedirect(route('petugas.dashboard', ['tab' => 'tugas']));
 
         $this->assertSame('2.25', $pakan->fresh()->jumlah_stok);
         $this->assertSame('Selesai', $jadwal->fresh()->status);
@@ -70,27 +71,28 @@ class FeedStockTest extends TestCase
             'pakan_id' => $pakan->id,
             'user_id' => $petugas->id,
             'jadwal_pakan_id' => $jadwal->id,
+            'jenis_transaksi' => 'pengurangan',
             'nama_pakan' => 'Pelet',
             'satuan' => 'kg',
             'jumlah_berkurang' => '3.25',
+            'jumlah_masuk' => '0.00',
             'sisa_stok_setelah' => '2.25',
             'nama_petugas' => $petugas->name,
             'nama_satwa' => $satwa->nama_satwa,
-            'nama_kandang' => $satwa->kandang,
         ]);
 
         $admin = $this->createUser('admin');
         $this->actingAs($admin)
-            ->get(route('admin.pakan.index'))
+            ->get(route('admin.pakan.index', ['tab' => 'aktivitas-persediaan']))
             ->assertOk()
-            ->assertSee('Riwayat Pengurangan Stok Pakan')
+            ->assertSee('Riwayat Persediaan')
             ->assertSee('Tanggal &amp; Waktu', false)
-            ->assertSee('Jumlah Terpakai')
+            ->assertSee('Perubahan Stok')
             ->assertSee($petugas->name)
             ->assertSee('Satwa Uji')
-            ->assertSee('Kandang Uji')
-            ->assertSee('3.25 kg')
-            ->assertSee('2.25 kg');
+            ->assertDontSee('Kandang Uji')
+            ->assertSee('-3,25 kg')
+            ->assertSee('2,25 kg');
     }
 
     public function test_report_cannot_consume_more_feed_than_available(): void
@@ -111,7 +113,7 @@ class FeedStockTest extends TestCase
         $this->scanCheckpoint($jadwal, $satwa);
         $this->post(route('petugas.laporan', $jadwal), [
             'catatan_petugas' => 'Kondisi baik.',
-            'bukti_foto' => UploadedFile::fake()->image('bukti.jpg'),
+            'bukti_fotos' => [UploadedFile::fake()->image('bukti.jpg')],
             'pakan_id' => $pakan->id,
             'jumlah_pakan' => '1.01',
         ])->assertSessionHasErrors('jumlah_pakan');
@@ -140,9 +142,16 @@ class FeedStockTest extends TestCase
 
         $this->post(route('admin.pakan.restock', $pakan), [
             'jumlah_masuk' => '5.50',
-        ])->assertRedirect(route('admin.pakan.index'));
+        ])->assertRedirect(route('admin.pakan.index', ['tab' => 'daftar-persediaan']));
 
         $this->assertSame('7.50', $pakan->fresh()->jumlah_stok);
+        $this->assertDatabaseHas('pakan_logs', [
+            'pakan_id' => $pakan->id,
+            'jenis_transaksi' => 'penambahan',
+            'jumlah_berkurang' => '0.00',
+            'jumlah_masuk' => '5.50',
+            'sisa_stok_setelah' => '7.50',
+        ]);
         $this->get(route('admin.pakan.index'))
             ->assertOk()
             ->assertSee('Tidak ada stok pakan yang menipis')
@@ -150,6 +159,151 @@ class FeedStockTest extends TestCase
         $this->actingAs($petugas)
             ->get(route('admin.pakan.index'))
             ->assertForbidden();
+    }
+
+    public function test_stock_pages_format_legacy_package_units_without_changing_stock_values(): void
+    {
+        $admin = $this->createUser('admin');
+        $pakan = Pakan::create([
+        'nama_pakan' => 'Jagung',
+        'satuan' => '5kg',
+        'jumlah_stok' => 9,
+        'batas_minimum' => 0,
+        ]);
+        PakanLog::create([
+        'pakan_id' => $pakan->id,
+        'nama_pakan' => 'Jagung',
+        'satuan' => '5kg',
+        'jumlah_berkurang' => 0.5,
+        'sisa_stok_setelah' => 9,
+        'nama_petugas' => 'Petugas Uji',
+        'nama_satwa' => 'Satwa Uji',
+        'nama_kandang' => 'Kandang Uji',
+        ]);
+        $migration = require base_path('database/migrations/2026_11_27_000001_normalize_pakan_units.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('pakans', [
+        'id' => $pakan->id,
+        'satuan' => 'kg',
+        'jumlah_stok' => '9.00',
+        'batas_minimum' => '0.00',
+        ]);
+        $this->assertDatabaseHas('pakan_logs', [
+        'pakan_id' => $pakan->id,
+        'satuan' => 'kg',
+        'jumlah_berkurang' => '0.50',
+        'sisa_stok_setelah' => '9.00',
+        ]);
+
+        $this->actingAs($admin)
+        ->get(route('admin.pakan.index', ['tab' => 'daftar-persediaan']))
+        ->assertOk()
+        ->assertSee('9 kg')
+        ->assertSee('0 kg')
+        ->assertDontSee('9.00')
+        ->assertDontSee('5kg');
+
+        $this->get(route('admin.pakan.index', ['tab' => 'aktivitas-persediaan']))
+        ->assertOk()
+        ->assertSee('0,5 kg')
+        ->assertDontSee('9.00')
+        ->assertDontSee('5kg');
+
+        $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('9 kg')
+        ->assertSee('Stok aman');
+
+        $this->assertSame('9.00', $pakan->fresh()->jumlah_stok);
+        $this->assertSame('kg', $pakan->fresh()->satuan);
+    }
+
+    public function test_banana_units_convert_legacy_stock_to_fruit_and_reject_non_unit_text(): void
+    {
+        $admin = $this->createUser('admin');
+        $pakan = Pakan::create([
+            'nama_pakan' => 'Pisang',
+            'satuan' => 'sisir',
+            'jumlah_stok' => 12,
+            'batas_minimum' => 2,
+        ]);
+        PakanLog::create([
+            'pakan_id' => $pakan->id,
+            'nama_pakan' => 'Pisang',
+            'satuan' => 'sisir',
+            'jenis_transaksi' => 'penambahan',
+            'jumlah_berkurang' => 0,
+            'jumlah_masuk' => 12,
+            'sisa_stok_setelah' => 12,
+            'nama_petugas' => 'Petugas Uji',
+        ]);
+        $migration = require base_path('database/migrations/2026_12_18_000002_convert_banana_stock_to_fruit.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('pakans', [
+            'id' => $pakan->id,
+            'satuan' => 'buah',
+            'jumlah_stok' => '120.00',
+            'batas_minimum' => '20.00',
+        ]);
+        $this->assertDatabaseHas('pakan_logs', [
+            'pakan_id' => $pakan->id,
+            'satuan' => 'buah',
+            'jumlah_masuk' => '120.00',
+            'sisa_stok_setelah' => '120.00',
+        ]);
+        $this->assertStringContainsString('1 sisir = 10 buah', $pakan->logs()->first()->fresh()->catatan ?? '');
+
+        $this->actingAs($admin)
+            ->post(route('admin.pakan.store'), [
+                'nama_pakan' => 'Pisang Raja',
+                'satuan' => 'sisir',
+                'jumlah_stok' => '3',
+                'batas_minimum' => '1',
+            ])
+            ->assertRedirect(route('admin.pakan.index', ['tab' => 'persediaan-baru']));
+
+        $this->assertDatabaseHas('pakans', [
+            'nama_pakan' => 'Pisang Raja',
+            'satuan' => 'buah',
+            'jumlah_stok' => '30.00',
+            'batas_minimum' => '10.00',
+        ]);
+
+        $this->actingAs($admin)
+        ->post(route('admin.pakan.store'), [
+            'nama_pakan' => 'Jagung',
+            'satuan' => '5KG',
+            'jumlah_stok' => '9.00',
+            'batas_minimum' => '1.00',
+        ])
+        ->assertRedirect(route('admin.pakan.index', ['tab' => 'persediaan-baru']));
+
+        $this->assertDatabaseHas('pakans', [
+        'nama_pakan' => 'Jagung',
+        'satuan' => 'kg',
+        'jumlah_stok' => '9.00',
+        ]);
+
+        $this->patch(route('admin.pakan.update', $pakan), [
+        'nama_pakan' => 'Pisang',
+        'satuan' => 'kg/buah',
+        'batas_minimum' => '2.00',
+        ])->assertSessionHasErrors('satuan');
+
+        $this->patch(route('admin.pakan.update', $pakan), [
+        'nama_pakan' => 'Pisang',
+        'satuan' => 'SISIR',
+        'batas_minimum' => '2.00',
+        ])->assertRedirect(route('admin.pakan.index', ['tab' => 'daftar-persediaan']));
+
+        $this->assertDatabaseHas('pakans', [
+        'id' => $pakan->id,
+        'satuan' => 'buah',
+        'jumlah_stok' => '120.00',
+        ]);
     }
 
     public function test_admin_history_is_sorted_newest_first_and_paginated(): void
@@ -170,15 +324,130 @@ class FeedStockTest extends TestCase
         }
 
         $this->actingAs($admin)
-            ->get(route('admin.pakan.index'))
+            ->get(route('admin.pakan.index', ['tab' => 'aktivitas-persediaan']))
             ->assertOk()
             ->assertSee('Pakan 00')
-            ->assertDontSee('Pakan 15')
             ->assertViewHas('pakanLogs', function ($logs) {
                 return $logs->total() === 16
                     && $logs->count() === 15
-                    && $logs->first()->nama_pakan === 'Pakan 00';
+                    && $logs->first()->nama_pakan === 'Pakan 00'
+                    && $logs->getCollection()->doesntContain(fn (PakanLog $log) => $log->nama_pakan === 'Pakan 15');
             });
+    }
+
+    public function test_admin_can_record_and_filter_manual_stock_outgoing_adjustments(): void
+    {
+        $admin = $this->createUser('admin');
+        $pakan = Pakan::create([
+            'nama_pakan' => 'Rumput',
+            'satuan' => 'ikat',
+            'jumlah_stok' => 5,
+            'batas_minimum' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.pakan.keluar', $pakan), [
+                'jumlah_keluar' => '2.50',
+                'alasan' => 'Koreksi hasil stok fisik.',
+            ])
+            ->assertRedirect(route('admin.pakan.index', ['tab' => 'daftar-persediaan']))
+            ->assertSessionHas('success');
+
+        $this->assertSame('2.50', $pakan->fresh()->jumlah_stok);
+        $this->assertDatabaseHas('pakan_logs', [
+            'pakan_id' => $pakan->id,
+            'user_id' => $admin->id,
+            'jenis_transaksi' => 'penyesuaian',
+            'jumlah_berkurang' => '2.50',
+            'sisa_stok_setelah' => '2.50',
+            'sumber' => 'Penyesuaian stok manual',
+            'catatan' => 'Koreksi hasil stok fisik.',
+        ]);
+
+        $this->get(route('admin.pakan.index', [
+            'tab' => 'aktivitas-persediaan',
+            'filter_pakan_id' => $pakan->id,
+            'filter_mutasi' => 'keluar',
+            'filter_dari' => Carbon::now('Asia/Makassar')->toDateString(),
+            'filter_sampai' => Carbon::now('Asia/Makassar')->toDateString(),
+        ]))
+            ->assertOk()
+            ->assertSee('Keluar · Penyesuaian')
+            ->assertSee('Koreksi hasil stok fisik.')
+            ->assertSee('-2,5 ikat');
+    }
+
+    public function test_zero_stock_is_a_critical_alert_for_admin_and_petugas(): void
+    {
+        $admin = $this->createUser('admin');
+        $petugas = $this->createUser('petugas');
+        Pakan::create([
+            'nama_pakan' => 'Pakan Kritis',
+            'satuan' => 'kg',
+            'jumlah_stok' => 0,
+            'batas_minimum' => 3,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.pakan.index', ['tab' => 'daftar-persediaan']))
+            ->assertOk()
+            ->assertSee('Kritis · restock segera');
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('kritis');
+
+        $this->actingAs($petugas)
+            ->get(route('petugas.dashboard', ['tab' => 'tugas']))
+            ->assertOk()
+            ->assertSee('Stok kritis · restock segera');
+    }
+
+    public function test_duplicate_session_reports_are_rejected_and_optional_photo_and_location_still_work(): void
+    {
+        Storage::fake('public');
+        $this->travelTo(Carbon::parse('2026-11-30 09:00:00', 'Asia/Makassar'));
+        $petugas = $this->createUser('petugas');
+        $satwa = $this->createSatwa();
+        $pakan = Pakan::create([
+            'nama_pakan' => 'Pelet',
+            'satuan' => 'kg',
+            'jumlah_stok' => 5,
+            'batas_minimum' => 1,
+        ]);
+        $jadwal = $this->createTask($petugas, $satwa);
+
+        $this->actingAs($petugas);
+        $this->scanCheckpoint($jadwal, $satwa);
+        $this->post(route('petugas.laporan', $jadwal), [
+            'catatan_petugas' => 'Pakan diberikan tanpa metadata tambahan.',
+            'pakan_id' => $pakan->id,
+            'jumlah_pakan' => '1.00',
+        ])->assertRedirect(route('petugas.dashboard', ['tab' => 'tugas']))
+            ->assertSessionHas('success');
+
+        $reportedAt = $jadwal->fresh()->reported_at;
+        $this->assertNotNull($reportedAt);
+        $this->assertSame(
+            '2026-11-30 09:00:00',
+            $reportedAt->copy()->timezone('Asia/Makassar')->format('Y-m-d H:i:s')
+        );
+        $this->assertNull($jadwal->fresh()->bukti_foto);
+        $this->assertSame([], $jadwal->fresh()->bukti_fotos);
+        $this->assertDatabaseHas('pakan_logs', [
+            'jadwal_pakan_id' => $jadwal->id,
+            'jenis_transaksi' => 'pengurangan',
+            'sesi' => 'Pagi',
+            'sumber' => 'Laporan pemberian pakan',
+            'verified_at' => $reportedAt->format('Y-m-d H:i:s'),
+        ]);
+
+        $duplicate = $this->createTask($petugas, $satwa);
+        $this->post(route('petugas.laporan', $duplicate), [])
+            ->assertRedirect(route('petugas.dashboard', ['tab' => 'tugas']))
+            ->assertSessionHasErrors('laporan');
+        $this->assertSame('Pending', $duplicate->fresh()->status);
+        $this->assertSame('4.00', $pakan->fresh()->jumlah_stok);
+        $this->assertDatabaseMissing('pakan_logs', ['jadwal_pakan_id' => $duplicate->id]);
     }
 
     private function createTask(User $petugas, Satwa $satwa): JadwalPakan

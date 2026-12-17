@@ -21,7 +21,7 @@ class AdminReportController extends Controller
         $awalBulan = Carbon::createFromFormat('!Y-m', $filterBulan)->startOfMonth();
         $akhirBulan = $awalBulan->copy()->endOfMonth();
 
-        $reportsQuery = JadwalPakan::with(['satwa', 'user'])
+        $reportsQuery = JadwalPakan::with(['satwa', 'user', 'pakan', 'izinPetugas'])
             ->whereBetween('tanggal_tugas', [$awalBulan->toDateString(), $akhirBulan->toDateString()]);
 
         if ($statusFilter === 'completed') {

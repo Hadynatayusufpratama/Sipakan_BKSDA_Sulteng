@@ -115,12 +115,13 @@
         <thead>
             <tr>
                 <th style="width: 4%;">No</th>
-                <th style="width: 12%;">Tanggal</th>
-                <th style="width: 18%;">Nama Petugas</th>
+                <th style="width: 10%;">Tanggal</th>
+                <th style="width: 14%;">Nama Petugas</th>
                 <th style="width: 20%;">Nama Satwa</th>
-                <th style="width: 14%;">Kandang</th>
-                <th style="width: 12%;">Status</th>
-                <th style="width: 20%;">Koordinat GPS</th>
+                <th style="width: 16%;">Asal-usul</th>
+                <th style="width: 10%;">Berat / porsi</th>
+                <th style="width: 10%;">Status</th>
+                <th style="width: 16%;">Koordinat GPS</th>
             </tr>
         </thead>
         <tbody>
@@ -130,8 +131,21 @@
                     <td>{{ \Illuminate\Support\Carbon::parse($report->tanggal_tugas)->format('d/m/Y') }}</td>
                     <td>{{ $report->user?->name ?? $report->petugas ?? '-' }}</td>
                     <td>{{ $report->satwa?->nama_satwa ?? 'Tidak diketahui' }}</td>
-                    <td>{{ $report->satwa?->kandang ?? '-' }}</td>
-                    <td>{{ $report->status === 'Selesai' ? 'Selesai' : 'Menunggu laporan' }}</td>
+                    <td>{{ $report->satwa?->asal_usul_satwa ?? '-' }}</td>
+                    <td>
+                        @if($report->berat_satwa_kg !== null)
+                            {{ \App\Models\Pakan::formatQuantityForUnit($report->berat_satwa_kg, 'kg') }} / ekor
+                            @if($report->porsi_rekomendasi !== null && $report->pakan)
+                                <br>Porsi {{ \App\Models\Pakan::formatQuantityForUnit($report->porsi_rekomendasi, $report->pakan->satuan) }}
+                            @endif
+                            @if($report->bukti_dokumen)
+                                <br><a href="{{ asset('storage/' . $report->bukti_dokumen) }}">Dokumen pendukung</a>
+                            @endif
+                        @else
+                            -
+                        @endif
+                    </td>
+                    <td>{{ $report->display_status }}</td>
                     <td>
                         @if($report->latitude !== null && $report->longitude !== null)
                             {{ number_format((float) $report->latitude, 6, '.', '') }}, {{ number_format((float) $report->longitude, 6, '.', '') }}
@@ -142,7 +156,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="empty">Tidak ada data laporan untuk periode dan cakupan yang dipilih.</td>
+                    <td colspan="8" class="empty">Tidak ada data laporan untuk periode dan cakupan yang dipilih.</td>
                 </tr>
             @endforelse
         </tbody>

@@ -13,18 +13,29 @@ class PakanLog extends Model
         'jadwal_pakan_id',
         'nama_pakan',
         'satuan',
+        'jenis_transaksi',
         'jumlah_berkurang',
+        'jumlah_masuk',
         'sisa_stok_setelah',
         'nama_petugas',
         'nama_satwa',
-        'nama_kandang',
+        'sumber',
+        'catatan',
+        'sesi',
+        'verified_at',
+        'berat_satwa_kg',
+        'porsi_rekomendasi',
     ];
 
     protected function casts(): array
     {
         return [
             'jumlah_berkurang' => 'decimal:2',
+            'jumlah_masuk' => 'decimal:2',
             'sisa_stok_setelah' => 'decimal:2',
+            'verified_at' => 'datetime',
+            'berat_satwa_kg' => 'decimal:2',
+            'porsi_rekomendasi' => 'decimal:2',
         ];
     }
 
@@ -41,5 +52,10 @@ class PakanLog extends Model
     public function jadwalPakan(): BelongsTo
     {
         return $this->belongsTo(JadwalPakan::class);
+    }
+
+    public function getJenisMutasiAttribute(): string
+    {
+        return $this->jenis_transaksi === 'penambahan' ? 'masuk' : 'keluar';
     }
 }

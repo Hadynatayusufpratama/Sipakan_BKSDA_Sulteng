@@ -2,39 +2,31 @@
 
 @section('content')
 <div class="space-y-5">
-    <section class="rounded-2xl bg-gradient-to-r from-emerald-900 to-emerald-950 p-4 text-white shadow-sm">
-        <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Data satwa</p>
-        <h1 class="mt-1 text-base font-black">Satwa Aktif</h1>
+    <section class="rounded-2xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 p-5 text-white shadow-md">
+        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Data satwa</p>
+        <h1 class="mt-1 text-xl font-extrabold tracking-tight">Satwa Aktif</h1>
         <p class="mt-1 text-xs leading-5 text-emerald-100/75">Daftar satwa aktif yang dikelola Admin dan dapat dijadwalkan untuk pemberian pakan.</p>
     </section>
 
     <div class="flex items-center justify-between px-1">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Daftar Satwa</h2>
-        <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">{{ $satwa->count() }} aktif</span>
+        <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold tabular-nums text-emerald-800">{{ $satwa->count() }} aktif</span>
     </div>
 
     <div class="space-y-3">
         @forelse($satwa as $item)
-            <article class="space-y-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+            <article class="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
                         <h3 class="text-sm font-black text-slate-800">{{ $item->nama_satwa }}</h3>
                         <p class="mt-1 text-xs text-slate-500">{{ $item->kategori }}</p>
+                        <p class="mt-1 text-[10px] leading-4 text-slate-600">Asal-usul: {{ $item->asal_usul_satwa ?: 'Belum dicatat' }}</p>
+                        <p class="mt-1 text-[10px] leading-4 text-slate-600">Berat per ekor: {{ $item->berat_kg ? \App\Models\Pakan::formatQuantityForUnit($item->berat_kg, 'kg') : 'Belum dicatat' }}</p>
                     </div>
                     <div class="shrink-0 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-right">
-                        <span class="block text-sm font-bold text-emerald-900">{{ $item->jumlah_ekor }}</span>
+                        <span class="block text-sm font-bold tabular-nums text-emerald-900">{{ $item->jumlah_ekor }}</span>
                         <span class="text-[10px] text-emerald-700">Ekor</span>
                     </div>
-                </div>
-
-                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <p class="text-xs text-slate-600">
-                        <span class="font-semibold text-slate-700">Kandang:</span>
-                        {{ $item->kandang }}
-                    </p>
-                    <span class="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
-                        {{ $item->status }}
-                    </span>
                 </div>
 
                 @if($item->catatan)

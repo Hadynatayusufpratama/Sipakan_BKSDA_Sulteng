@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\WhatsAppLinkGenerator;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -50,6 +51,36 @@ class AdminPetugasController extends Controller
                 : ($isAwaitingApproval
                     ? 'Akun petugas berhasil disetujui dan diaktifkan.'
                     : 'Akun petugas berhasil diaktifkan kembali.'));
+    }
+
+    public function destroy(Request $request, User $user)
+    {
+        $deleted = DB::transaction(function () use ($request, $user): bool {
+            $petugas = User::query()
+                ->lockForUpdate()
+                ->findOrFail($user->id);
+
+            abort_if($petugas->is($request->user()), 403);
+            abort_unless($petugas->role === 'petugas', 404);
+
+            if ($petugas->is_active || $petugas->approved_at === null) {
+                return false;
+            }
+
+            $petugas->delete();
+
+            return true;
+        });
+
+        if (! $deleted) {
+            return redirect()
+                ->route('admin.petugas.index')
+                ->withErrors(['delete' => 'Hanya akun Petugas berstatus Nonaktif yang sudah disetujui yang dapat dihapus.']);
+        }
+
+        return redirect()
+            ->route('admin.petugas.index')
+            ->with('success', 'Akun Petugas nonaktif berhasil dihapus. Riwayat jadwal dan log pakan tetap tersimpan.');
     }
 
     public function updatePhone(Request $request, User $user, WhatsAppLinkGenerator $whatsAppLinkGenerator)
